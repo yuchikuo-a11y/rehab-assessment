@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>傳統整復士評量系統｜學生作答</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-page="student">
+  <header class="top">
+    <h1 id="title">學生作答</h1>
+    <div class="spacer"></div>
+    <span id="timer" class="timer hidden"></span>
+    <span id="who" class="muted"></span>
+    <button id="logout" class="small hidden">登出</button>
+  </header>
+  <main>
+    <section id="login" class="panel login-box">
+      <h2>學生登入</h2>
+      <form id="login-form">
+        <label>學號 <input name="student_no" required autocomplete="username"></label><br>
+        <label>登入代碼 <input name="access_code" required autocomplete="off" style="text-transform:uppercase"></label><br>
+        <button class="primary" type="submit">登入</button>
+      </form>
+      <div id="login-msg"></div>
+    </section>
+
+    <section id="exam-list" class="hidden"></section>
+
+    <section id="paper" class="hidden">
+      <div id="paper-msg"></div>
+      <div id="questions"></div>
+      <div class="panel row">
+        <span class="muted grow" id="answered-count"></span>
+        <button class="primary" id="submit">交卷</button>
+      </div>
+    </section>
+
+    <section id="done" class="panel hidden"></section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>傳統整復士評量系統｜老師</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-page="teacher">
+  <header class="top">
+    <h1>傳統整復士評量系統</h1>
+    <nav class="tabs hidden" id="tabs">
+      <button data-tab="bank" class="active">題庫</button>
+      <button data-tab="students">班級與學生</button>
+      <button data-tab="exams">組卷與施測</button>
+      <button data-tab="grading">評分覆核</button>
+      <button data-tab="stats">成績統計</button>
+    </nav>
+    <div class="spacer"></div>
+    <span id="who" class="muted"></span>
+    <button id="logout" class="small hidden">登出</button>
+  </header>
+
+  <main>
+    <section id="login" class="panel login-box">
+      <h2>老師登入</h2>
+      <form id="login-form">
+        <label>帳號 <input name="username" required autocomplete="username"></label><br>
+        <label>密碼 <input name="password" type="password" required autocomplete="current-password"></label><br>
+        <button class="primary" type="submit">登入</button>
+      </form>
+      <div id="login-msg"></div>
+      <p class="muted">學生請前往 <a href="/exam">學生作答頁</a>。</p>
+    </section>
+
+    <!-- 題庫 -->
+    <section id="tab-bank" class="tab hidden">
+      <div class="panel">
+        <h2>單元</h2>
+        <form id="unit-form" class="row">
+          <label class="grow">新增單元名稱 <input name="name" required maxlength="100"></label>
+          <label>排序 <input name="sort_order" type="number" value="0" style="width:5rem"></label>
+          <button class="primary" type="submit">新增</button>
+        </form>
+        <div id="unit-list"></div>
+      </div>
+
+      <div class="panel">
+        <h2 id="q-form-title">新增題目</h2>
+        <form id="q-form">
+          <input type="hidden" name="id">
+          <div class="row">
+            <label>單元 <select name="unit_id" required></select></label>
+            <label>題型
+              <select name="type">
+                <option value="single">單選</option>
+                <option value="multiple">複選</option>
+                <option value="true_false">是非</option>
+                <option value="short_answer">簡答</option>
+              </select>
+            </label>
+            <label>難度
+              <select name="difficulty"><option value="1">易</option><option value="2">中</option><option value="3">難</option></select>
+            </label>
+            <label>預設配分 <input name="default_points" type="number" min="0.5" step="0.5" value="1" style="width:6rem"></label>
+            <label style="flex-direction:row;align-items:center;gap:.3rem"><input name="is_active" type="checkbox" checked> 啟用</label>
+          </div>
+          <label>題幹 <textarea name="stem" required></textarea></label>
+          <div id="q-options-wrap">
+            <p class="muted">選項（勾選正確答案）</p>
+            <div id="q-options"></div>
+            <button type="button" class="small" id="q-add-option">＋ 選項</button>
+          </div>
+          <div id="q-short-wrap" class="hidden">
+            <label>參考答案 <textarea name="reference_answer"></textarea></label>
+            <label>評分要點（AI 與老師評分依據） <textarea name="rubric" placeholder="例：每列出一項正確禁忌症給 2 分"></textarea></label>
+          </div>
+          <label>詳解 <textarea name="explanation"></textarea></label>
+          <div class="row">
+            <button class="primary" type="submit">儲存題目</button>
+            <button type="button" id="q-reset">清空</button>
+          </div>
+          <div id="q-msg"></div>
+        </form>
+      </div>
+
+      <div class="panel">
+        <h2>題目列表</h2>
+        <div class="row">
+          <label>單元 <select id="qf-unit"><option value="">全部</option></select></label>
+          <label>難度 <select id="qf-diff"><option value="">全部</option><option value="1">易</option><option value="2">中</option><option value="3">難</option></select></label>
+          <label>題型 <select id="qf-type"><option value="">全部</option><option value="single">單選</option><option value="multiple">複選</option><option value="true_false">是非</option><option value="short_answer">簡答</option></select></label>
+          <label class="grow">關鍵字 <input id="qf-q"></label>
+        </div>
+        <div id="q-list"></div>
+      </div>
+    </section>
+
+    <!-- 班級與學生 -->
+    <section id="tab-students" class="tab hidden">
+      <div class="panel">
+        <h2>班級</h2>
+        <form id="class-form" class="row">
+          <label class="grow">班級名稱 <input name="name" required></label>
+          <label>學年 <input name="school_year" style="width:6rem" placeholder="115"></label>
+          <button class="primary" type="submit">新增班級</button>
+        </form>
+        <div class="row" style="margin-top:.75rem">
+          <label>選擇班級 <select id="class-select"></select></label>
+          <button id="reset-codes" class="small">重新產生全班登入代碼（下載 CSV）</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>匯入學生名單（CSV）</h2>
+        <p class="muted">第一列為標題：<code>學號,姓名</code>，可另加 <code>班級</code> 欄。支援 UTF-8 與 Big5（Excel 另存的 CSV）。已存在的學號會更新姓名並移入此班。</p>
+        <div class="row">
+          <input type="file" id="csv-file" accept=".csv,text/csv">
+          <button id="csv-preview">預覽</button>
+          <button id="csv-commit" class="primary" disabled>確認匯入</button>
+        </div>
+        <div id="csv-result"></div>
+      </div>
+      <div class="panel">
+        <h2>學生名單</h2>
+        <div id="student-list"></div>
+      </div>
+    </section>
+
+    <!-- 組卷 -->
+    <section id="tab-exams" class="tab hidden">
+      <div class="panel">
+        <h2>組卷</h2>
+        <form id="exam-form">
+          <div class="row">
+            <label class="grow">考試名稱 <input name="title" required></label>
+            <label>班級 <select name="class_id" required></select></label>
+            <label>作答時限（分鐘） <input name="duration_minutes" type="number" min="1" value="50" style="width:6rem"></label>
+          </div>
+          <div class="row">
+            <label>開放作答 <input name="opens_at" type="datetime-local" required></label>
+            <label>結束時間 <input name="closes_at" type="datetime-local" required></label>
+            <label style="flex-direction:row;align-items:center;gap:.3rem"><input name="shuffle_questions" type="checkbox" checked> 題目順序打亂</label>
+            <label style="flex-direction:row;align-items:center;gap:.3rem"><input name="shuffle_options" type="checkbox" checked> 選項順序打亂</label>
+          </div>
+          <h3 style="margin-top:1rem">抽題條件</h3>
+          <div id="rules"></div>
+          <button type="button" class="small" id="add-rule">＋ 條件</button>
+          <p class="muted">每列：從指定單元、難度（與題型）隨機抽出題數。配分預設為題目的預設配分，發布前可調整。</p>
+          <button class="primary" type="submit">組卷（建立草稿）</button>
+          <div id="exam-msg"></div>
+        </form>
+      </div>
+      <div class="panel">
+        <h2>考試列表</h2>
+        <div id="exam-list"></div>
+      </div>
+      <div class="panel hidden" id="exam-detail"></div>
+    </section>
+
+    <!-- 評分 -->
+    <section id="tab-grading" class="tab hidden">
+      <div class="panel">
+        <div class="row">
+          <label class="grow">考試 <select id="grading-exam"></select></label>
+          <button id="grading-refresh">重新整理</button>
+          <button id="run-ai">對未評分簡答執行 AI 建議</button>
+        </div>
+        <div id="grading-msg"></div>
+      </div>
+      <div class="panel">
+        <h2>作答狀況</h2>
+        <div id="attempt-list"></div>
+      </div>
+      <div class="panel">
+        <h2>簡答題覆核</h2>
+        <p class="muted">AI 分數僅供參考，必須由老師按「採用」或輸入分數後才計入成績。</p>
+        <div id="review-queue"></div>
+      </div>
+      <div class="panel hidden" id="attempt-detail"></div>
+    </section>
+
+    <!-- 統計 -->
+    <section id="tab-stats" class="tab hidden">
+      <div class="panel">
+        <div class="row">
+          <label class="grow">考試 <select id="stats-exam"></select></label>
+          <button id="stats-refresh">重新整理</button>
+          <a id="stats-export" class="hidden" href="#">匯出成績 CSV</a>
+        </div>
+      </div>
+      <div id="stats-body"></div>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
