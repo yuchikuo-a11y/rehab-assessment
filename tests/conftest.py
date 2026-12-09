@@ -25,6 +25,8 @@ from app.models import utcnow  # noqa: E402
 
 @pytest.fixture()
 def client():
+    from app.services.login_limiter import limiter
+    limiter.clear_all()
     Base.metadata.drop_all(engine)
     init_db()
     with TestClient(app) as c:

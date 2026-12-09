@@ -382,8 +382,13 @@ async function loadStudents() {
   $("#student-list").replaceChildren(list.length ? el("table", {},
     el("tr", {}, el("th", {}, "學號"), el("th", {}, "姓名"), el("th", {}, "")),
     list.map(s => el("tr", {},
-      el("td", {}, s.student_no), el("td", {}, s.name),
+      el("td", {}, s.student_no),
+      el("td", {}, s.name, s.locked_seconds ? el("span", { class: "badge warn", title: "登入錯誤次數過多", style: "margin-left:.4rem" },
+        `已鎖定 ${Math.ceil(s.locked_seconds / 60)} 分`) : null),
       el("td", {},
+        s.locked_seconds ? el("button", { class: "small primary", onclick: async () => {
+          await api(`/api/students/${s.id}/unlock`, { method: "POST" }); loadStudents();
+        } }, "解除鎖定") : null, s.locked_seconds ? " " : null,
         el("button", { class: "small", onclick: () => setStudentCode(s) }, "設定代碼"), " ",
         el("button", { class: "small", onclick: () => showStudentHistory(s) }, "歷次成績"), " ",
         el("button", { class: "small danger", onclick: async () => {
@@ -400,6 +405,7 @@ async function setStudentCode(s) {
   try {
     const r = await api(`/api/students/${s.id}/reset-code`, { method: "POST", body: { access_code: input.trim() || null } });
     alert(`${r.student_no} ${r.name} 的新登入代碼：${r.access_code}\n\n系統只存加密後的代碼，之後無法再查看，請記下或告知學生。`);
+    loadStudents();
   } catch (err) { alert(err.message); }
 }
 

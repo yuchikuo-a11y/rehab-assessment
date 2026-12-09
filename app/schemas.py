@@ -130,6 +130,7 @@ class StudentOut(ORM):
     student_no: str
     name: str
     is_active: bool
+    locked_seconds: int = 0  # 登入錯誤過多而暫時鎖定的剩餘秒數
 
 
 class ImportRowError(BaseModel):

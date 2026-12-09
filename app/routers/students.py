@@ -13,6 +13,7 @@ from app.database import get_db
 from app.models import Attempt, SchoolClass, Student
 from app.security import generate_access_code, hash_secret, normalize_access_code, require_teacher
 from app.services.csv_import import CsvFormatError, parse_students_csv
+from app.services.login_limiter import limiter, student_key
 
 router = APIRouter(prefix="/api", tags=["班級與學生"], dependencies=[Depends(require_teacher)])
 
@@ -45,7 +46,20 @@ def list_students(class_id: int, include_inactive: bool = False, db: Session = D
     stmt = select(Student).where(Student.class_id == class_id).order_by(Student.student_no)
     if not include_inactive:
         stmt = stmt.where(Student.is_active.is_(True))
-    return db.scalars(stmt).all()
+    return [
+        schemas.StudentOut.model_validate(s).model_copy(update={"locked_seconds": limiter.locked_seconds(student_key(s.student_no))})
+        for s in db.scalars(stmt)
+    ]
+
+
+@router.post("/students/{student_id}/unlock")
+def unlock_student(student_id: int, db: Session = Depends(get_db)):
+    """解除學生因登入錯誤過多造成的鎖定（例如被同學故意輸錯鎖住）。"""
+    student = db.get(Student, student_id)
+    if not student:
+        raise HTTPException(404, "找不到學生")
+    limiter.reset(student_key(student.student_no))
+    return {"ok": True}
 
 
 async def _read_upload(file: UploadFile) -> bytes:
@@ -126,6 +140,7 @@ def reset_access_code(student_id: int, body: schemas.AccessCodeIn | None = None,
         code = generate_access_code()
     student.access_code_hash = hash_secret(code)
     db.commit()
+    limiter.reset(student_key(student.student_no))  # 換了新代碼就解除鎖定
     return {"student_no": student.student_no, "name": student.name, "access_code": code}
 
 
