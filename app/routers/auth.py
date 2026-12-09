@@ -5,7 +5,9 @@ from sqlalchemy.orm import Session
 from app import schemas
 from app.database import get_db
 from app.models import Student, Teacher
-from app.security import Principal, create_token, current_principal, verify_secret
+from app.security import (
+    Principal, create_token, current_principal, hash_secret, require_teacher, verify_secret,
+)
 
 router = APIRouter(prefix="/api/auth", tags=["登入"])
 
@@ -38,3 +40,16 @@ def me(p: Principal = Depends(current_principal), db: Session = Depends(get_db))
     if not s or not s.is_active:
         raise HTTPException(401, "請重新登入")
     return {"role": "student", "name": s.name, "student_no": s.student_no}
+
+
+@router.post("/teacher/password")
+def change_password(body: schemas.PasswordChange, p: Principal = Depends(require_teacher),
+                    db: Session = Depends(get_db)):
+    teacher = db.get(Teacher, p.id)
+    if not teacher or not verify_secret(body.current_password, teacher.password_hash):
+        raise HTTPException(400, "目前密碼不正確")
+    if body.new_password == body.current_password:
+        raise HTTPException(400, "新密碼不可與目前密碼相同")
+    teacher.password_hash = hash_secret(body.new_password)
+    db.commit()
+    return {"ok": True}

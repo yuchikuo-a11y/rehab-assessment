@@ -4,15 +4,19 @@
     學號 / student_no   必填
     姓名 / name         必填
     班級 / class        選填；若填寫，必須與匯入目標班級名稱相同，避免匯錯檔
+    登入代碼 / access_code  選填；老師自訂代碼（6–32 碼英數字）。留空則新學生隨機產生、舊學生沿用原代碼
 """
 import csv
 import io
 import re
 
+from app.security import normalize_access_code
+
 HEADER_ALIASES = {
     "學號": "student_no", "student_no": "student_no", "studentno": "student_no",
     "姓名": "name", "name": "name",
     "班級": "class", "class": "class",
+    "登入代碼": "code", "代碼": "code", "access_code": "code", "accesscode": "code",
 }
 STUDENT_NO_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 MAX_ROWS = 2000
@@ -63,6 +67,7 @@ def parse_students_csv(raw: bytes, class_name: str) -> tuple[list[dict], list[di
         if len(valid) + len(errors) >= MAX_ROWS:
             raise CsvFormatError(f"單次匯入上限 {MAX_ROWS} 列")
         student_no, name, cls = cell(row, "student_no"), cell(row, "name"), cell(row, "class")
+        code = cell(row, "code")
         if not student_no:
             errors.append({"row": line_no, "message": "學號空白"})
         elif not STUDENT_NO_PATTERN.match(student_no):
@@ -73,9 +78,20 @@ def parse_students_csv(raw: bytes, class_name: str) -> tuple[list[dict], list[di
             errors.append({"row": line_no, "message": f"學號 {student_no} 的姓名過長"})
         elif cls and cls != class_name:
             errors.append({"row": line_no, "message": f"班級「{cls}」與匯入目標班級「{class_name}」不同"})
+        elif code and not _valid_code(code):
+            errors.append({"row": line_no, "message": f"學號 {student_no} 的登入代碼須為 6–32 碼英文字母或數字"})
         elif student_no in seen:
             errors.append({"row": line_no, "message": f"學號 {student_no} 與第 {seen[student_no]} 列重複"})
         else:
             seen[student_no] = line_no
-            valid.append({"row": line_no, "student_no": student_no, "name": name})
+            valid.append({"row": line_no, "student_no": student_no, "name": name,
+                          "access_code": normalize_access_code(code) if code else ""})
     return valid, errors
+
+
+def _valid_code(code: str) -> bool:
+    try:
+        normalize_access_code(code)
+        return True
+    except ValueError:
+        return False

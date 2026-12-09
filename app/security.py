@@ -6,6 +6,7 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import time
 from dataclasses import dataclass
@@ -37,6 +38,18 @@ def verify_secret(plain: str, stored: str) -> bool:
 
 def generate_access_code(length: int = 6) -> str:
     return "".join(secrets.choice(_CODE_ALPHABET) for _ in range(length))
+
+
+ACCESS_CODE_RULE = "6–32 碼英文字母或數字"
+_ACCESS_CODE_PATTERN = re.compile(r"^[A-Z0-9]{6,32}$")
+
+
+def normalize_access_code(code: str) -> str:
+    """老師自訂的學生代碼：去空白、轉大寫（登入時也會轉大寫，所以不分大小寫）。不合規則丟 ValueError。"""
+    code = (code or "").strip().upper()
+    if not _ACCESS_CODE_PATTERN.match(code):
+        raise ValueError(f"登入代碼須為{ACCESS_CODE_RULE}")
+    return code
 
 
 def _b64(data: bytes) -> str:

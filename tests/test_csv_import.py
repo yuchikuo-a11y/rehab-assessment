@@ -6,7 +6,7 @@ from app.services.csv_import import CsvFormatError, parse_students_csv
 def test_utf8_bom_with_chinese_headers():
     raw = "﻿學號,姓名\nA01,王小明\n".encode("utf-8")
     valid, errors = parse_students_csv(raw, "甲班")
-    assert valid == [{"row": 2, "student_no": "A01", "name": "王小明"}]
+    assert valid == [{"row": 2, "student_no": "A01", "name": "王小明", "access_code": ""}]
     assert errors == []
 
 
@@ -53,3 +53,28 @@ def test_reimport_updates_without_new_code(client, teacher):
     assert preview["update_count"] == 1
     second = client.post(url, files={"file": ("a.csv", "學號,姓名\nA01,王大\n".encode())}, headers=teacher).json()
     assert second == {"created": 0, "updated": 1, "credentials": []}
+
+
+def test_custom_code_column():
+    raw = "學號,姓名,登入代碼\nA01,王,abc12345\nA02,李,\nA03,張,短\n".encode()
+    valid, errors = parse_students_csv(raw, "x")
+    assert [(v["student_no"], v["access_code"]) for v in valid] == [("A01", "ABC12345"), ("A02", "")]
+    assert [e["row"] for e in errors] == [4]
+
+
+def test_import_with_custom_codes_and_login(client, teacher):
+    cls = client.post("/api/classes", json={"name": "甲班"}, headers=teacher).json()
+    url = f"/api/classes/{cls['id']}/import/commit"
+    raw = "學號,姓名,登入代碼\nA01,王,MYCODE01\nA02,李,\n".encode()
+    preview = client.post(f"/api/classes/{cls['id']}/import/preview", files={"file": ("a.csv", raw)}, headers=teacher).json()
+    assert [r["has_code"] for r in preview["valid_rows"]] == [True, False]
+    assert "MYCODE01" not in str(preview)  # 預覽不回傳代碼明碼
+    creds = {c["student_no"]: c["access_code"] for c in client.post(url, files={"file": ("a.csv", raw)}, headers=teacher).json()["credentials"]}
+    assert creds["A01"] == "MYCODE01" and len(creds["A02"]) == 6
+    assert client.post("/api/auth/student", json={"student_no": "A01", "access_code": "mycode01"}).status_code == 200
+    # 重新匯入：有填代碼的更新，沒填的沿用舊代碼
+    raw2 = "學號,姓名,登入代碼\nA01,王,NEWCODE1\nA02,李,\n".encode()
+    r = client.post(url, files={"file": ("a.csv", raw2)}, headers=teacher).json()
+    assert [c["student_no"] for c in r["credentials"]] == ["A01"]
+    assert client.post("/api/auth/student", json={"student_no": "A01", "access_code": "MYCODE01"}).status_code == 401
+    assert client.post("/api/auth/student", json={"student_no": "A02", "access_code": creds["A02"]}).status_code == 200

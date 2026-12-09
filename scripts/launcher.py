@@ -1,6 +1,7 @@
 """一鍵啟動：由「啟動-Windows.bat」或「啟動-Mac.command」呼叫，也可直接執行：
 
     python scripts/launcher.py [--port 8000] [--no-browser]
+    python scripts/launcher.py --reset-password     # 忘記老師密碼時使用，資料不會遺失
 
 依序完成：
 1. 建立虛擬環境 .venv（第一次執行）
@@ -85,14 +86,14 @@ def ensure_packages() -> None:
     say("套件安裝完成。")
 
 
-def ask_password() -> str:
+def ask_password(intro: str = "第一次執行：請設定老師登入密碼（帳號為 teacher）。") -> str:
     preset = os.environ.get("REHAB_TEACHER_PASSWORD")
     if preset:
         return preset
     if not sys.stdin.isatty():
-        fail("第一次執行需要設定老師密碼，請在視窗中執行（或設定環境變數 REHAB_TEACHER_PASSWORD）。")
+        fail("需要輸入老師密碼，請在視窗中執行（或設定環境變數 REHAB_TEACHER_PASSWORD）。")
     say()
-    say("第一次執行：請設定老師登入密碼（帳號為 teacher）。")
+    say(intro)
     say("輸入時畫面不會顯示字元，這是正常的。")
     while True:
         pw = getpass.getpass("老師密碼（至少 8 碼）：")
@@ -120,6 +121,28 @@ def ensure_env_file() -> None:
     say("已建立設定檔 .env。若要使用 AI 建議評分，請用記事本開啟 .env 填入 ANTHROPIC_API_KEY 後重新啟動。")
     if (ROOT / "data" / "assessment.db").exists():
         say("注意：資料庫已存在，老師帳號沿用原本的密碼，剛才輸入的密碼不會生效。")
+
+
+def reset_teacher_password() -> None:
+    """忘記密碼時，直接在這台電腦上重設老師密碼。題庫、學生與成績都保留。"""
+    sys.path.insert(0, str(ROOT))
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.main import init_db
+    from app.models import Teacher
+    from app.security import hash_secret
+
+    init_db()
+    with SessionLocal() as db:
+        teachers = db.scalars(select(Teacher).order_by(Teacher.id)).all()
+        if not teachers:
+            fail("資料庫中沒有老師帳號，請直接正常啟動系統。")
+        teacher = teachers[0]
+        password = ask_password(f"重設老師帳號「{teacher.username}」的密碼。")
+        teacher.password_hash = hash_secret(password)
+        db.commit()
+    say(f"已重設老師帳號「{teacher.username}」的密碼，題庫、學生與成績都沒有變動。請重新啟動系統後登入。")
 
 
 def lan_addresses() -> list[str]:
@@ -164,12 +187,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="傳統整復士評量系統一鍵啟動")
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")))
     parser.add_argument("--no-browser", action="store_true", help="不要自動開啟瀏覽器")
+    parser.add_argument("--reset-password", action="store_true", help="忘記老師密碼時重設（資料保留）")
     args = parser.parse_args()
 
     os.chdir(ROOT)
     ensure_venv_and_reexec()
     ensure_packages()
     ensure_env_file()
+
+    if args.reset_password:
+        reset_teacher_password()
+        return
 
     if not port_free(args.port):
         fail(f"連接埠 {args.port} 已被使用。系統可能已經在執行中，請直接開啟 http://localhost:{args.port}/ ；"

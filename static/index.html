@@ -18,6 +18,7 @@
     </nav>
     <div class="spacer"></div>
     <span id="who" class="muted"></span>
+    <button id="open-password" class="small hidden">修改密碼</button>
     <button id="logout" class="small hidden">登出</button>
   </header>
 
@@ -33,6 +34,21 @@
       <p class="muted">學生請前往 <a href="/exam">學生作答頁</a>。</p>
     </section>
 
+    <!-- 修改密碼 -->
+    <section id="password-panel" class="panel hidden" style="max-width:480px">
+      <h2>修改老師密碼</h2>
+      <form id="password-form">
+        <label>目前密碼 <input name="current_password" type="password" required autocomplete="current-password"></label><br>
+        <label>新密碼（至少 8 碼） <input name="new_password" type="password" required minlength="8" autocomplete="new-password"></label><br>
+        <label>再輸入一次新密碼 <input name="confirm" type="password" required minlength="8" autocomplete="new-password"></label><br>
+        <div class="row">
+          <button class="primary" type="submit">更新密碼</button>
+          <button type="button" id="close-password">取消</button>
+        </div>
+      </form>
+      <div id="password-msg"></div>
+    </section>
+
     <!-- 題庫 -->
     <section id="tab-bank" class="tab hidden">
       <div class="panel">
@@ -43,6 +59,31 @@
           <button class="primary" type="submit">新增</button>
         </form>
         <div id="unit-list"></div>
+      </div>
+
+      <div class="panel">
+        <h2>匯入題目（CSV）</h2>
+        <p class="muted">請先下載範本，用 Excel 填寫後「另存新檔 → CSV」再上傳。不存在的單元會自動建立；與題庫中「同單元、同題幹」的題目視為重複，會自動略過。</p>
+        <div class="row">
+          <button id="qi-template" type="button">下載題庫範本</button>
+          <button id="qi-export" type="button">匯出目前題庫</button>
+        </div>
+        <div class="row" style="margin-top:.6rem">
+          <input type="file" id="qi-file" accept=".csv,text/csv">
+          <button id="qi-preview" type="button">預覽</button>
+          <button id="qi-commit" type="button" class="primary" disabled>確認匯入</button>
+        </div>
+        <details class="muted" style="margin-top:.5rem">
+          <summary>欄位說明</summary>
+          <ul>
+            <li><b>單元、題型、難度、題幹</b>：必填。題型填 單選／複選／是非／簡答；難度填 易／中／難</li>
+            <li><b>選項A～選項F</b>：選擇題填寫，需從 A 依序填，不可跳號；是非題留空</li>
+            <li><b>正確答案</b>：單選填 <code>A</code>；複選填 <code>A,C</code>；是非填 <code>是</code> 或 <code>非</code>；簡答留空</li>
+            <li><b>配分</b>：選填，預設 1 分</li>
+            <li><b>參考答案、評分要點</b>：簡答題建議填寫，AI 與老師評分時參考；<b>詳解</b>：選填</li>
+          </ul>
+        </details>
+        <div id="qi-result"></div>
       </div>
 
       <div class="panel">
@@ -112,7 +153,7 @@
       </div>
       <div class="panel">
         <h2>匯入學生名單（CSV）</h2>
-        <p class="muted">第一列為標題：<code>學號,姓名</code>，可另加 <code>班級</code> 欄。支援 UTF-8 與 Big5（Excel 另存的 CSV）。已存在的學號會更新姓名並移入此班。</p>
+        <p class="muted">第一列為標題：<code>學號,姓名</code>，可另加 <code>班級</code> 與 <code>登入代碼</code> 欄。登入代碼留空時，新學生由系統隨機產生、已存在的學生沿用原代碼；自訂代碼須為 6–32 碼英文字母或數字（不分大小寫）。支援 UTF-8 與 Big5（Excel 另存的 CSV）。已存在的學號會更新姓名並移入此班。</p>
         <div class="row">
           <input type="file" id="csv-file" accept=".csv,text/csv">
           <button id="csv-preview">預覽</button>

@@ -21,6 +21,16 @@ class StudentLogin(BaseModel):
     access_code: str
 
 
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class AccessCodeIn(BaseModel):
+    # 留空則由系統隨機產生
+    access_code: str | None = None
+
+
 class TokenOut(BaseModel):
     token: str
     role: str
@@ -59,7 +69,7 @@ class QuestionIn(BaseModel):
     type: str
     difficulty: int = Field(ge=1, le=3)
     stem: str = Field(min_length=1)
-    options: list[OptionIn] = []
+    options: list[OptionIn] = Field(default=[], max_length=6)
     reference_answer: str = ""
     rubric: str = ""
     explanation: str = ""

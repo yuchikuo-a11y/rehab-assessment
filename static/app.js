@@ -125,7 +125,7 @@ function initTeacher() {
   initAuth("/api/auth/teacher", async () => {
     $("#tabs").classList.remove("hidden");
     document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
-    bindBank(); bindStudents(); bindExams(); bindGrading(); bindStats();
+    bindPassword(); bindBank(); bindQuestionImport(); bindStudents(); bindExams(); bindGrading(); bindStats();
     await Promise.all([loadUnits(), loadClasses(), loadExams()]);
     showTab("bank");
   });
@@ -271,6 +271,82 @@ async function loadQuestions() {
     ))) : el("p", { class: "muted" }, "沒有符合條件的題目。"));
 }
 
+// ---------- 修改密碼 ----------
+function bindPassword() {
+  const panel = $("#password-panel"), form = $("#password-form");
+  $("#open-password").classList.remove("hidden");
+  $("#open-password").addEventListener("click", () => {
+    form.reset(); msg("#password-msg", ""); panel.classList.remove("hidden"); form.current_password.focus();
+  });
+  $("#close-password").addEventListener("click", () => panel.classList.add("hidden"));
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    if (form.new_password.value !== form.confirm.value) { msg("#password-msg", "兩次輸入的新密碼不同"); return; }
+    try {
+      await api("/api/auth/teacher/password", { method: "POST",
+        body: { current_password: form.current_password.value, new_password: form.new_password.value } });
+      form.reset();
+      msg("#password-msg", "密碼已更新，下次登入請使用新密碼。", "ok");
+      setTimeout(() => panel.classList.add("hidden"), 2500);
+    } catch (err) { msg("#password-msg", err.message); }
+  });
+}
+
+// ---------- 題庫匯入 ----------
+const ACTION_LABEL = { create: "新增", duplicate: "題庫已有，略過", duplicate_in_file: "檔案內重複，略過" };
+
+function bindQuestionImport() {
+  $("#qi-template").addEventListener("click", async () => download(await api("/api/questions/import/template", { raw: true }), "question_template.csv"));
+  $("#qi-export").addEventListener("click", async () => {
+    const unit = $("#qf-unit").value;
+    download(await api(`/api/questions/export.csv${unit ? `?unit_id=${unit}` : ""}`, { raw: true }), "questions.csv");
+  });
+  $("#qi-file").addEventListener("change", () => { $("#qi-commit").disabled = true; $("#qi-result").replaceChildren(); });
+  $("#qi-preview").addEventListener("click", previewQuestionImport);
+  $("#qi-commit").addEventListener("click", commitQuestionImport);
+}
+
+function questionImportForm() {
+  const file = $("#qi-file").files[0];
+  if (!file) { alert("請先選擇 CSV 檔"); return null; }
+  const fd = new FormData(); fd.append("file", file); return fd;
+}
+
+function rowErrors(errors) {
+  return errors.map(e => `第 ${e.row} 列：${e.message}`).join("\n");
+}
+
+async function previewQuestionImport() {
+  const fd = questionImportForm(); if (!fd) return;
+  try {
+    const r = await api("/api/questions/import/preview", { method: "POST", form: fd });
+    const parts = [el("p", {}, `可新增 ${r.create_count} 題`, r.duplicate_count ? `，重複略過 ${r.duplicate_count} 題` : "", "。",
+      r.new_units.length ? `將自動建立單元：${r.new_units.join("、")}。` : "")];
+    if (r.errors.length) parts.push(el("div", { class: "msg error" }, `有 ${r.errors.length} 列錯誤，請修正檔案後重新預覽：\n${rowErrors(r.errors)}`));
+    parts.push(el("table", {}, el("tr", {}, el("th", {}, "列"), el("th", {}, "單元"), el("th", {}, "題型"), el("th", {}, "難度"),
+      el("th", {}, "題幹"), el("th", {}, "動作")),
+      r.rows.slice(0, 300).map(x => el("tr", {}, el("td", {}, x.row), el("td", {}, x.unit_name), el("td", {}, TYPE_LABEL[x.type]),
+        el("td", {}, DIFF_LABEL[x.difficulty]), el("td", {}, x.stem),
+        el("td", {}, el("span", { class: `badge ${x.action === "create" ? "" : "gray"}` }, ACTION_LABEL[x.action]))))));
+    $("#qi-result").replaceChildren(...parts);
+    $("#qi-commit").disabled = r.errors.length > 0 || r.create_count === 0;
+  } catch (err) { msg("#qi-result", err.message); }
+}
+
+async function commitQuestionImport() {
+  const fd = questionImportForm(); if (!fd) return;
+  try {
+    const r = await api("/api/questions/import/commit", { method: "POST", form: fd });
+    msg("#qi-result", `匯入完成：新增 ${r.created} 題${r.skipped ? `，略過重複 ${r.skipped} 題` : ""}` +
+      (r.new_units.length ? `；新建單元：${r.new_units.join("、")}` : "") + "。", "ok");
+    $("#qi-commit").disabled = true;
+    await loadUnits(); loadQuestions();
+  } catch (err) {
+    const d = err.detail;
+    msg("#qi-result", d?.errors ? `${d.message}\n${rowErrors(d.errors)}` : err.message);
+  }
+}
+
 // ---------- 班級與學生 ----------
 function bindStudents() {
   $("#class-form").addEventListener("submit", async e => {
@@ -308,16 +384,23 @@ async function loadStudents() {
     list.map(s => el("tr", {},
       el("td", {}, s.student_no), el("td", {}, s.name),
       el("td", {},
-        el("button", { class: "small", onclick: async () => {
-          const r = await api(`/api/students/${s.id}/reset-code`, { method: "POST" });
-          alert(`${r.student_no} ${r.name} 的新登入代碼：${r.access_code}\n（只會顯示這一次）`);
-        } }, "重設代碼"), " ",
+        el("button", { class: "small", onclick: () => setStudentCode(s) }, "設定代碼"), " ",
         el("button", { class: "small", onclick: () => showStudentHistory(s) }, "歷次成績"), " ",
         el("button", { class: "small danger", onclick: async () => {
           if (!confirm(`移除 ${s.name}？有作答紀錄者只會停用。`)) return;
           await api(`/api/students/${s.id}`, { method: "DELETE" }); loadStudents(); loadClasses();
         } }, "移除")),
     ))) : el("p", { class: "muted" }, "此班級尚無學生。"));
+}
+
+async function setStudentCode(s) {
+  const input = prompt(`設定 ${s.student_no} ${s.name} 的登入代碼\n\n` +
+    "輸入 6–32 碼英文字母或數字（不分大小寫）；留空按確定則由系統隨機產生。\n舊代碼會立即失效。", "");
+  if (input === null) return;  // 按取消
+  try {
+    const r = await api(`/api/students/${s.id}/reset-code`, { method: "POST", body: { access_code: input.trim() || null } });
+    alert(`${r.student_no} ${r.name} 的新登入代碼：${r.access_code}\n\n系統只存加密後的代碼，之後無法再查看，請記下或告知學生。`);
+  } catch (err) { alert(err.message); }
 }
 
 async function showStudentHistory(s) {
@@ -344,9 +427,10 @@ async function previewImport() {
       parts.push(el("div", { class: "msg error" }, `有 ${r.errors.length} 列錯誤，請修正檔案後重新預覽：\n` +
         r.errors.map(e => `第 ${e.row} 列：${e.message}`).join("\n")));
     }
-    parts.push(el("table", {}, el("tr", {}, el("th", {}, "列"), el("th", {}, "學號"), el("th", {}, "姓名"), el("th", {}, "動作")),
+    parts.push(el("table", {}, el("tr", {}, el("th", {}, "列"), el("th", {}, "學號"), el("th", {}, "姓名"), el("th", {}, "動作"), el("th", {}, "登入代碼")),
       r.valid_rows.slice(0, 200).map(v => el("tr", {}, el("td", {}, v.row), el("td", {}, v.student_no), el("td", {}, v.name),
-        el("td", {}, v.action === "create" ? "新增" : "更新")))));
+        el("td", {}, v.action === "create" ? "新增" : "更新"),
+        el("td", {}, v.has_code ? "使用檔案中的代碼" : (v.action === "create" ? "系統產生" : "沿用原代碼"))))));
     $("#csv-result").replaceChildren(...parts);
     $("#csv-commit").disabled = r.errors.length > 0 || r.valid_rows.length === 0;
   } catch (err) { msg("#csv-result", err.message); }
@@ -361,7 +445,7 @@ async function commitImport() {
     if (r.credentials.length) {
       const csv = "\ufeff學號,姓名,登入代碼\n" + r.credentials.map(c => `${c.student_no},${c.name},${c.access_code}`).join("\n");
       const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-      parts.push(el("p", {}, el("strong", {}, "新學生的登入代碼只會顯示這一次，請立即下載："), " ",
+      parts.push(el("p", {}, el("strong", {}, `${r.credentials.length} 位學生的登入代碼只會顯示這一次，請立即下載：`), " ",
         el("a", { href: url, download: "login_codes.csv" }, "下載登入代碼 CSV")));
     }
     $("#csv-result").replaceChildren(...parts);
