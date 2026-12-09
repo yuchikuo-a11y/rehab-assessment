@@ -142,7 +142,9 @@ def reset_teacher_password() -> None:
         password = ask_password(f"重設老師帳號「{teacher.username}」的密碼。")
         teacher.password_hash = hash_secret(password)
         db.commit()
-    say(f"已重設老師帳號「{teacher.username}」的密碼，題庫、學生與成績都沒有變動。請重新啟動系統後登入。")
+    say(f"已重設老師帳號「{teacher.username}」的密碼，題庫、學生與成績都沒有變動。")
+    say("新密碼立即生效，系統正在執行中也不用重新啟動。")
+    say("若老師帳號因輸錯太多次被暫時鎖定，請等 5 分鐘，或關閉啟動視窗後重新啟動系統。")
 
 
 def lan_addresses() -> list[str]:
